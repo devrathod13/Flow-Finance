@@ -1535,6 +1535,79 @@
             .cc-grid { grid-template-columns: 1fr }
         }
 
+        /* ── PRIVACY LOCK ── */
+        .lock-screen {
+            position: fixed;
+            inset: 0;
+            background: var(--cream);
+            z-index: 10000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+            text-align: center;
+        }
+
+        .lock-icon {
+            font-size: 48px;
+            margin-bottom: 24px;
+            animation: pop .5s ease both;
+        }
+
+        .pin-input-container {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 30px;
+        }
+
+        .pin-dot {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 2px solid var(--cream3);
+            transition: all 0.2s;
+        }
+
+        .pin-dot.filled {
+            background: var(--ink);
+            border-color: var(--ink);
+            transform: scale(1.2);
+        }
+
+        .numpad {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            max-width: 280px;
+            width: 100%;
+        }
+
+        .num-btn {
+            aspect-ratio: 1;
+            border-radius: 50%;
+            border: 1px solid var(--cream3);
+            background: white;
+            font-size: 24px;
+            font-weight: 500;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .num-btn:active {
+            background: var(--cream2);
+            transform: scale(0.9);
+        }
+
+        .num-btn.action {
+            font-size: 14px;
+            border: none;
+            background: transparent;
+        }
+
         @media(max-width:600px) {
             .mobile-nav { display: grid; }
             .nav-tabs { display: none; }
@@ -1860,9 +1933,14 @@
                     <div class="panel" style="margin-top:18px">
                         <div class="panel-title">Data Management</div>
                         <div class="budget-sub">Backup or transfer your financial data</div>
-                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px">
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:15px">
                             <button class="btn-sm" onclick="exportData()">📤 Export JSON</button>
                             <button class="btn-sm" onclick="document.getElementById('import-file').click()">📥 Import JSON</button>
+                        </div>
+                        <div style="border-top:1px solid var(--cream3); padding-top:15px; margin-top:15px">
+                            <div class="panel-title" style="font-size:16px">Privacy Lock</div>
+                            <div class="budget-sub" id="lock-status">Protect your data with a PIN</div>
+                            <button class="btn-sm" style="width:100%" onclick="openLockModal()">🔒 Set Privacy PIN</button>
                         </div>
                         <input type="file" id="import-file" style="display:none" accept=".json" onchange="importData(event)" />
                     </div>
@@ -1949,6 +2027,51 @@
         </div>
     </div>
 
+    <!-- LOCK MODAL -->
+    <div class="modal-bg" id="lock-modal" onclick="if(event.target===this)closeLockModal()">
+        <div class="modal">
+            <div class="modal-title">Set Privacy PIN</div>
+            <div class="budget-sub">Enter a 4-digit PIN to secure your data. Leaving it empty will remove the lock.</div>
+            <div class="field">
+                <label>New PIN</label>
+                <input type="password" id="m-pin" maxlength="4" placeholder="••••" style="text-align:center; font-size:24px; letter-spacing:10px" />
+            </div>
+            <div class="modal-actions">
+                <button class="btn-cancel" onclick="closeLockModal()">Cancel</button>
+                <button class="btn-primary" onclick="setPIN()">Save PIN</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- LOCK SCREEN OVERLAY -->
+    <div id="lock-screen" class="lock-screen" style="display:none">
+        <div class="lock-icon">🔐</div>
+        <div class="modal-title">Flōw — Private</div>
+        <div class="budget-sub">Enter your PIN to continue</div>
+        
+        <div class="pin-input-container">
+            <div class="pin-dot" id="dot-0"></div>
+            <div class="pin-dot" id="dot-1"></div>
+            <div class="pin-dot" id="dot-2"></div>
+            <div class="pin-dot" id="dot-3"></div>
+        </div>
+
+        <div class="numpad">
+            <button class="num-btn" onclick="pressPIN('1')">1</button>
+            <button class="num-btn" onclick="pressPIN('2')">2</button>
+            <button class="num-btn" onclick="pressPIN('3')">3</button>
+            <button class="num-btn" onclick="pressPIN('4')">4</button>
+            <button class="num-btn" onclick="pressPIN('5')">5</button>
+            <button class="num-btn" onclick="pressPIN('6')">6</button>
+            <button class="num-btn" onclick="pressPIN('7')">7</button>
+            <button class="num-btn" onclick="pressPIN('8')">8</button>
+            <button class="num-btn" onclick="pressPIN('9')">9</button>
+            <button class="num-btn action" onclick="clearPIN()">Clear</button>
+            <button class="num-btn" onclick="pressPIN('0')">0</button>
+            <button class="num-btn action" onclick="submitPIN()">OK</button>
+        </div>
+    </div>
+
     <script>
         // ─── STATE ───────────────────────────────────────────────
         let currentBalance = 0;
@@ -1959,6 +2082,8 @@
         let cfPeriod = 'monthly';
         let payoffStrategy = 'avalanche';
         let selectedColor = 0;
+        let privacyPIN = '';
+        let currentPINInput = '';
 
         // ─── HELPERS ─────────────────────────────────────────────
         const MULTI = { daily: 30.44, weekly: 4.33, biweekly: 2.17, monthly: 1, yearly: 1 / 12 };
@@ -2094,7 +2219,8 @@
                 entries,
                 cards,
                 payoffStrategy,
-                selectedColor
+                selectedColor,
+                privacyPIN
             };
             localStorage.setItem('flow_finance_data', JSON.stringify(data));
         }
@@ -2109,10 +2235,65 @@
                     cards = data.cards || [];
                     payoffStrategy = data.payoffStrategy || 'avalanche';
                     selectedColor = data.selectedColor || 0;
+                    privacyPIN = data.privacyPIN || '';
                     
                     // Update UI inputs
                     document.getElementById('q-balance').value = currentBalance || '';
+                    updateLockUI();
+                    if (privacyPIN) showLockScreen();
                 } catch (e) { console.error('Failed to load data', e); }
+            }
+        }
+
+        function updateLockUI() {
+            const el = document.getElementById('lock-status');
+            if (el) el.textContent = privacyPIN ? 'PIN Lock is ACTIVE' : 'Protect your data with a PIN';
+        }
+
+        function openLockModal() { document.getElementById('lock-modal').classList.add('open'); }
+        function closeLockModal() { document.getElementById('lock-modal').classList.remove('open'); document.getElementById('m-pin').value = ''; }
+        
+        function setPIN() {
+            privacyPIN = document.getElementById('m-pin').value;
+            save();
+            updateLockUI();
+            closeLockModal();
+            alert(privacyPIN ? 'Privacy PIN set!' : 'Privacy PIN removed.');
+        }
+
+        function showLockScreen() {
+            document.getElementById('lock-screen').style.display = 'flex';
+            currentPINInput = '';
+            updatePINDots();
+        }
+
+        function pressPIN(num) {
+            if (currentPINInput.length < 4) {
+                currentPINInput += num;
+                updatePINDots();
+                if (currentPINInput.length === 4) {
+                    setTimeout(submitPIN, 200);
+                }
+            }
+        }
+
+        function updatePINDots() {
+            for (let i = 0; i < 4; i++) {
+                document.getElementById('dot-' + i).className = 'pin-dot' + (i < currentPINInput.length ? ' filled' : '');
+            }
+        }
+
+        function clearPIN() {
+            currentPINInput = '';
+            updatePINDots();
+        }
+
+        function submitPIN() {
+            if (currentPINInput === privacyPIN) {
+                document.getElementById('lock-screen').style.display = 'none';
+            } else {
+                alert('Incorrect PIN');
+                clearPIN();
             }
         }
 
